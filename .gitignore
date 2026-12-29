@@ -5,3 +5,4 @@ __pycache__/
 ml/data/raw/
 *.joblib
 ml/data/processed/
+docs/demo_hesap.txt

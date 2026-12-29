@@ -122,6 +122,7 @@ ACIKLAMA_SISTEM = (
 
 # Çince, Japonca ve Korece karakterler: cevapta bunlardan biri varsa dil kaymış demektir
 YABANCI_KARAKTER = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
+RAKAM = re.compile(r"\d")   # LLM'in sayı yazıp yazmadığını kontrol etmek için
 
 
 def tl(sayi: float) -> str:
@@ -171,7 +172,7 @@ def tahmini_acikla(arac: dict, sonuc: dict) -> str:
         f"{arac['yil']} model, {km_yazisi(arac['kilometre'])} kilometrede.\n"
         "Bu aracın yaşının ve kilometresinin ikinci el fiyatına etkisini araç sahibine "
         "2 kısa cümleyle, sade bir Türkçeyle açıkla. "
-        "Sadece yaş ve kilometreden bahset. Fiyat, fiyat aralığı, boya, değişen veya tarih yazma."
+        "Sadece yaş ve kilometreden bahset. Hiç sayı yazma; fiyat, fiyat aralığı, boya, değişen veya tarih yazma."
     )
 
     giris = None
@@ -190,7 +191,8 @@ def tahmini_acikla(arac: dict, sonuc: dict) -> str:
             # Ollama kapalı veya ulaşılamıyor: fiyat yine verilsin, açıklama şablonla yazılsın
             break
         metin = cevap.message.content.strip()
-        if metin and not YABANCI_KARAKTER.search(metin):
+        # Türkçe dışına kaydıysa ya da sayı yazdıysa (yanlış yaş/km uydurabiliyor) tekrar dene
+        if metin and not YABANCI_KARAKTER.search(metin) and not RAKAM.search(metin):
             giris = metin
             break
 
@@ -198,3 +200,87 @@ def tahmini_acikla(arac: dict, sonuc: dict) -> str:
         giris = yas_km_yedek(arac)
 
     return f"{giris} {hasar_cumlesi(arac)} {sonuc_cumlesi(sonuc)}"
+
+
+# ---------------------------------------------------------------------------
+# 3) Bütçe önerisinden satın alma tavsiyesi
+# ---------------------------------------------------------------------------
+# İş bölümü yine aynı: hangi 3 aracın seçileceğine ve sayılara Python karar verir
+# (api/oneri.py -> en_mantikli_secenekler). LLM sadece "neden" cümlelerini yazar.
+
+class Tavsiye(BaseModel):
+    """LLM'in döndüreceği kalıp: her araç için bir neden cümlesi ve bir genel ipucu."""
+    nedenler: list[str]
+    genel_ipucu: str
+
+
+TAVSIYE_SISTEM = (
+    "Sen ikinci el araç almak isteyen birine yardım eden bir danışmansın. "
+    "Sadece Türkçe yaz. Kısa, sade ve samimi cümleler kur. "
+    "Sana verilen bilgilerin dışına çıkma, yeni bilgi uydurma ve hiç sayı yazma."
+)
+YEDEK_IPUCU = ("Satın almadan önce aracı mutlaka bir ekspertize göster, tramer kaydını sorgula "
+               "ve mümkünse bakım geçmişini iste.")
+
+
+def tercih_yazisi(tercihler: dict) -> str:
+    """Kullanıcının seçtiği tercihleri cümle içinde kullanılacak hâle getirir."""
+    parcalar = []
+    if tercihler.get("vites_tipi"):
+        parcalar.append(f"{tercihler['vites_tipi'].lower()} vites")
+    if tercihler.get("yakit_tipi"):
+        parcalar.append(f"{tercihler['yakit_tipi'].lower()} yakıt")
+    if tercihler.get("kasa_tipi"):
+        parcalar.append(f"{tercihler['kasa_tipi'].lower()} kasa")
+    if tercihler.get("en_fazla_yas") is not None:
+        parcalar.append("genç bir araç")
+    if tercihler.get("en_fazla_km") is not None:
+        parcalar.append("düşük kilometre")
+    return ", ".join(parcalar) if parcalar else "özel bir tercih belirtmedi"
+
+
+def yedek_neden(arac: dict) -> str:
+    """LLM çalışmazsa, Python'un bulduğu güçlü yanlardan basit bir cümle kurar."""
+    yanlar = " ve ".join(arac["guclu_yanlar"])
+    return f"{arac['marka']} {arac['seri']}: {yanlar[0].upper() + yanlar[1:]}."
+
+
+def tavsiye_yaz(secilenler: list[dict], tercihler: dict) -> dict:
+    """Seçilen araçlar için LLM'e kısa neden cümleleri ve bir genel ipucu yazdırır."""
+    satirlar = [
+        f"{i}. {a['marka']} {a['seri']}: {', '.join(a['guclu_yanlar'])}"
+        for i, a in enumerate(secilenler, start=1)
+    ]
+    istem = (
+        f"Kullanıcının tercihleri: {tercih_yazisi(tercihler)}.\n"
+        "Bütçesine uyan araçlar arasından şu seçenekler öne çıktı:\n"
+        + "\n".join(satirlar) + "\n\n"
+        f"Her araç için sırayla bir cümle yaz (toplam {len(secilenler)} cümle): "
+        "aracın neden mantıklı bir seçim olduğunu sadece yukarıdaki bilgilere dayanarak anlat. "
+        "Sonra ikinci el araç alırken dikkat etmesi gereken tek cümlelik genel bir ipucu yaz. "
+        "Hiç sayı yazma."
+    )
+
+    for _ in range(2):   # En fazla iki deneme
+        try:
+            cevap = ollama.chat(
+                model=LLM_MODEL,
+                messages=[{"role": "system", "content": TAVSIYE_SISTEM},
+                          {"role": "user", "content": istem}],
+                format=Tavsiye.model_json_schema(),
+                options={"temperature": 0.3},
+            )
+            sonuc = Tavsiye.model_validate_json(cevap.message.content)
+        except Exception:
+            break   # Ollama kapalı ya da cevap kalıba uymadı: yedek cümleler kullanılır
+        tum_metin = " ".join(sonuc.nedenler) + " " + sonuc.genel_ipucu
+        # Kontroller: cümle sayısı doğru mu, Çince'ye kaydı mı, sayı uydurdu mu?
+        if (len(sonuc.nedenler) == len(secilenler)
+                and not YABANCI_KARAKTER.search(tum_metin)
+                and not RAKAM.search(tum_metin)):
+            return {"nedenler": [n.strip() for n in sonuc.nedenler],
+                    "genel_ipucu": sonuc.genel_ipucu.strip(), "kaynak": "llm"}
+
+    return {"nedenler": [yedek_neden(a) for a in secilenler],
+            "genel_ipucu": YEDEK_IPUCU, "kaynak": "yedek"}
+

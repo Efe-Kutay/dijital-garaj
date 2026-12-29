@@ -2,7 +2,7 @@
 // Veritabanı bağlantısı (PDO). Tüm sayfalar bu dosyayı kullanır.
 $DB_HOST = '127.0.0.1';
 $DB_PORT = 3308;   // XAMPP MySQL bu bilgisayarda 3308 portunda çalışıyor (3306 başka bir MySQL'de)
-$DB_NAME = 'arac_degerleme';
+$DB_NAME = 'dijital_garaj';
 $DB_USER = 'root';
 $DB_PASS = '';     // XAMPP'te root kullanıcısının şifresi varsayılan olarak boş
 

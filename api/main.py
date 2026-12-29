@@ -1,5 +1,5 @@
 """
-Araç değerleme API'si.
+Dijital Garaj API'si: fiyat tahmini, ilan okuma ve bütçeye uygun araç önerisi.
 Çalıştırma (proje klasöründen):  uvicorn api.main:app --reload
 Dokümantasyon ve test ekranı:    http://127.0.0.1:8000/docs
 """
@@ -12,7 +12,8 @@ import pandas as pd
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field, ValidationError
 
-from api.llm import LLM_MODEL, ilandan_bilgi_cikar, tahmini_acikla
+from api.llm import LLM_MODEL, ilandan_bilgi_cikar, tahmini_acikla, tavsiye_yaz
+from api.oneri import butceye_uygun_araclar, en_mantikli_secenekler
 
 PROJE = Path(__file__).resolve().parent.parent
 MODEL_YOLU = PROJE / "ml" / "models" / "fiyat_modeli.joblib"
@@ -24,9 +25,9 @@ model = joblib.load(MODEL_YOLU)
 metrikler = json.loads(METRIK_YOLU.read_text(encoding="utf-8"))
 
 app = FastAPI(
-    title="Araç Değerleme API",
-    description="Yapay Zeka Destekli Araç Değerleme ve Bakım Takip Platformu",
-    version="0.2.0",
+    title="Dijital Garaj API",
+    description="Dijital Garaj: Yapay Zeka Destekli Araç Fiyat Tahmini, Bütçe Önerisi ve Bakım Takip Platformu",
+    version="0.3.0",
 )
 
 
@@ -54,6 +55,16 @@ class IlanMetni(BaseModel):
         "Sahibinden 2017 Renault Clio 1.5 dCi Joy, dizel, manuel vites, "
         "140 bin km, beyaz. 2 parça boyalı, değişen yok."
     ])
+
+
+class ButceIstegi(BaseModel):
+    """Bütçe önerisi için kullanıcının tercihleri. Bütçe dışındakiler isteğe bağlıdır."""
+    butce: int = Field(ge=50_000, le=10_000_000, examples=[800000])
+    vites_tipi: str | None = Field(default=None, examples=["Otomatik"])
+    yakit_tipi: str | None = Field(default=None, examples=["Benzin"])
+    kasa_tipi: str | None = Field(default=None, examples=["Hatchback"])
+    en_fazla_yas: int | None = Field(default=None, ge=0, le=50, examples=[10])
+    en_fazla_km: int | None = Field(default=None, ge=0, le=1_000_000, examples=[150000])
 
 
 ZORUNLU_ALANLAR = ["marka", "seri", "yil", "kilometre"]
@@ -150,3 +161,30 @@ def aciklama(arac: AracBilgisi):
         raise HTTPException(status_code=503,
                             detail=f"LLM servisine ulaşılamadı. Ollama açık mı? ({hata})")
     return {**sonuc, "aciklama": metin}
+
+
+@app.post("/oneri")
+def oneri(istek: ButceIstegi):
+    """Bütçeye ve tercihlere uyan, piyasada en çok tercih edilen 10 aracı döndürür."""
+    tercihler = istek.model_dump(exclude={"butce"})
+    return butceye_uygun_araclar(istek.butce, **tercihler)
+
+
+@app.post("/tavsiye")
+def tavsiye(istek: ButceIstegi):
+    """Öneri listesinden en mantıklı 3 aracı seçer (Python), nedenlerini LLM'e yazdırır."""
+    tercihler = istek.model_dump(exclude={"butce"})
+    oneri_sonucu = butceye_uygun_araclar(istek.butce, **tercihler)
+    secilenler = en_mantikli_secenekler(oneri_sonucu["araclar"])
+    if not secilenler:
+        return {"secenekler": [], "genel_ipucu": None, "kaynak": None}
+
+    metinler = tavsiye_yaz(secilenler, tercihler)
+    secenekler = [
+        {"marka": a["marka"], "seri": a["seri"], "puan": a["puan"],
+         "ortanca_fiyat": a["ortanca_fiyat"], "model_yili": a["model_yili"],
+         "ortanca_km": a["ortanca_km"], "neden": neden}
+        for a, neden in zip(secilenler, metinler["nedenler"])
+    ]
+    return {"secenekler": secenekler, "genel_ipucu": metinler["genel_ipucu"],
+            "kaynak": metinler["kaynak"]}

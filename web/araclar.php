@@ -87,56 +87,103 @@ $araclar = $sorgu->fetchAll();
 
 $eski = $_POST;   // Hata olursa form, girilen değerlerle tekrar dolsun
 
+// Üstteki özet için: değerlenmiş araçların toplam güncel değeri
+$degerlenen = array_filter($araclar, fn($a) => $a['son_deger']);
+$toplam_deger = array_sum(array_column($degerlenen, 'son_deger'));
+
+/** Markanın baş harfi ve markaya göre sabit bir renk (her marka hep aynı renkte görünür). */
+function marka_rozeti(string $marka): string
+{
+    $renk = crc32($marka) % 6;
+    return '<span class="arac-rozet renk-' . $renk . '">' . e(mb_strtoupper(mb_substr($marka, 0, 1))) . '</span>';
+}
+
 sayfa_basi('Araçlarım');
 ?>
-<section class="kart">
-    <h1>Araçlarım</h1>
-    <?php if (!$araclar): ?>
-        <p class="soluk">Henüz araç eklemedin. Aşağıdaki formdan ilk aracını ekleyebilirsin.</p>
-    <?php else: ?>
-        <table>
-            <thead>
-                <tr><th>Araç</th><th>Plaka</th><th>Yıl</th><th>Kilometre</th><th>Son değer</th><th></th></tr>
-            </thead>
-            <tbody>
-            <?php foreach ($araclar as $a): ?>
-                <tr>
-                    <td><a href="arac.php?id=<?= (int) $a['id'] ?>">
-                        <strong><?= e($a['marka'] . ' ' . $a['seri']) ?></strong> <?= e($a['model']) ?>
-                    </a></td>
-                    <td><?= e($a['plaka'] ?? '-') ?></td>
-                    <td><?= (int) $a['yil'] ?></td>
-                    <td><?= number_format($a['kilometre'], 0, ',', '.') ?> km</td>
-                    <td><?= $a['son_deger'] ? tl($a['son_deger']) : '<span class="soluk">Değerlenmedi</span>' ?></td>
-                    <td>
-                        <form method="post" onsubmit="return confirm('Bu araç ve tüm bakım kayıtları silinsin mi?')">
-                            <?= csrf_alani() ?>
-                            <input type="hidden" name="islem" value="sil">
-                            <input type="hidden" name="arac_id" value="<?= (int) $a['id'] ?>">
-                            <button type="submit" class="buton ikincil">Sil</button>
-                        </form>
-                    </td>
-                </tr>
-            <?php endforeach; ?>
-            </tbody>
-        </table>
-    <?php endif; ?>
+<section class="sayfa-baslik">
+    <div>
+        <h1>Araçlarım</h1>
+        <p class="soluk">Garajındaki araçlar, son değerleri ve bakım geçmişleri.</p>
+    </div>
+    <a class="buton" href="#yeni-arac">+ Yeni araç ekle</a>
 </section>
 
-<section class="kart">
+<div class="ozet-izgara">
+    <div class="ozet"><span>Araç sayısı</span><strong><?= count($araclar) ?></strong></div>
+    <div class="ozet"><span>Değerlenen araç</span><strong><?= count($degerlenen) ?></strong></div>
+    <div class="ozet"><span>Garajın toplam değeri</span><strong><?= $degerlenen ? tl($toplam_deger) : '-' ?></strong></div>
+</div>
+
+<?php if (!$araclar): ?>
+    <section class="kart bos-durum">
+        <p><strong>Garajın şimdilik boş.</strong></p>
+        <p class="soluk">Aşağıdaki formdan ilk aracını ekle ya da bir ilanı değerleyip tek tıkla garajına ekle.</p>
+        <div class="butonlar" style="justify-content:center">
+            <a class="buton" href="#yeni-arac">Aracımı ekle</a>
+            <a class="buton ikincil" href="ilan.php">İlandan ekle</a>
+        </div>
+    </section>
+<?php else: ?>
+    <div class="arac-izgara">
+        <?php foreach ($araclar as $a): ?>
+            <article class="arac-kart">
+                <a class="arac-kart-ust" href="arac.php?id=<?= (int) $a['id'] ?>">
+                    <?= marka_rozeti($a['marka']) ?>
+                    <div>
+                        <h3><?= e($a['marka'] . ' ' . $a['seri']) ?></h3>
+                        <span class="soluk kucuk"><?= e($a['model'] ?? '') ?></span>
+                    </div>
+                    <?php if ($a['plaka']): ?><span class="plaka"><?= e($a['plaka']) ?></span><?php endif; ?>
+                </a>
+                <div class="etiketler">
+                    <span><?= (int) $a['yil'] ?></span>
+                    <span><?= number_format($a['kilometre'], 0, ',', '.') ?> km</span>
+                    <?php if ($a['yakit_tipi']): ?><span><?= e($a['yakit_tipi']) ?></span><?php endif; ?>
+                    <?php if ($a['vites_tipi']): ?><span><?= e($a['vites_tipi']) ?></span><?php endif; ?>
+                </div>
+                <div class="arac-deger">
+                    <?php if ($a['son_deger']): ?>
+                        <span class="soluk kucuk">Son değerleme</span>
+                        <strong><?= tl($a['son_deger']) ?></strong>
+                    <?php else: ?>
+                        <span class="soluk kucuk">Henüz değerlenmedi</span>
+                        <strong class="soluk">-</strong>
+                    <?php endif; ?>
+                </div>
+                <div class="arac-kart-alt">
+                    <a class="buton" href="arac.php?id=<?= (int) $a['id'] ?>"><?= $a['son_deger'] ? 'Detay ve bakım' : 'Değerle' ?></a>
+                    <form method="post" onsubmit="return confirm('Bu araç ve tüm bakım kayıtları silinsin mi?')">
+                        <?= csrf_alani() ?>
+                        <input type="hidden" name="islem" value="sil">
+                        <input type="hidden" name="arac_id" value="<?= (int) $a['id'] ?>">
+                        <button type="submit" class="buton sil" title="Aracı sil">Sil</button>
+                    </form>
+                </div>
+            </article>
+        <?php endforeach; ?>
+    </div>
+<?php endif; ?>
+
+<section class="kart" id="yeni-arac">
     <h2>Yeni araç ekle</h2>
     <?php foreach ($hatalar as $hata): ?>
         <div class="mesaj hata"><?= e($hata) ?></div>
     <?php endforeach; ?>
     <form method="post">
         <?= csrf_alani() ?>
+
+        <h3 class="form-bolum">1. Temel bilgiler</h3>
         <div class="form-izgara">
             <label>Marka *  <input name="marka" value="<?= e($eski['marka'] ?? '') ?>" placeholder="Renault" required></label>
             <label>Seri *   <input name="seri" value="<?= e($eski['seri'] ?? '') ?>" placeholder="Clio" required></label>
             <label>Model    <input name="model" value="<?= e($eski['model'] ?? '') ?>" placeholder="1.5 dCi Joy"></label>
             <label>Plaka    <input name="plaka" value="<?= e($eski['plaka'] ?? '') ?>" placeholder="34 ABC 123"></label>
-            <label>Model yılı * <input type="number" name="yil" min="1950" max="<?= date('Y') ?>" value="<?= e($eski['yil'] ?? '') ?>" required></label>
-            <label>Kilometre *  <input type="number" name="kilometre" min="0" max="1000000" value="<?= e($eski['kilometre'] ?? '') ?>" required></label>
+            <label>Model yılı * <input type="number" name="yil" min="1950" max="<?= date('Y') ?>" value="<?= e($eski['yil'] ?? '') ?>" placeholder="2017" required></label>
+            <label>Kilometre *  <input type="number" name="kilometre" min="0" max="1000000" value="<?= e($eski['kilometre'] ?? '') ?>" placeholder="140000" required></label>
+        </div>
+
+        <h3 class="form-bolum">2. Teknik özellikler</h3>
+        <div class="form-izgara">
             <label>Vites
                 <select name="vites_tipi">
                     <option value="">Seçiniz</option>
@@ -157,16 +204,19 @@ sayfa_basi('Araçlarım');
             <label>Renk      <input name="renk" value="<?= e($eski['renk'] ?? '') ?>" placeholder="Beyaz"></label>
             <label>Motor hacmi (cc) <input type="number" name="motor_hacmi" value="<?= e($eski['motor_hacmi'] ?? '') ?>" placeholder="1461"></label>
             <label>Motor gücü (HP)  <input type="number" name="motor_gucu" value="<?= e($eski['motor_gucu'] ?? '') ?>" placeholder="90"></label>
-                       <label>Değişen parça sayısı <input type="number" name="degisen_sayisi" min="0" max="13" value="<?= e($eski['degisen_sayisi'] ?? '') ?>"></label>
-            <label>Boyalı parça sayısı  <input type="number" name="boyali_sayisi" min="0" max="13" value="<?= e($eski['boyali_sayisi'] ?? '') ?>"></label>
+        </div>
+
+        <h3 class="form-bolum">3. Hasar durumu</h3>
+        <div class="form-izgara">
+            <label>Değişen parça sayısı <input type="number" name="degisen_sayisi" min="0" max="13" value="<?= e($eski['degisen_sayisi'] ?? '') ?>" placeholder="Bilmiyorsan boş bırak"></label>
+            <label>Boyalı parça sayısı  <input type="number" name="boyali_sayisi" min="0" max="13" value="<?= e($eski['boyali_sayisi'] ?? '') ?>" placeholder="Bilmiyorsan boş bırak"></label>
         </div>
         <datalist id="kasalar">
             <option value="Sedan"><option value="Hatchback/5"><option value="Hatchback/3">
             <option value="Station wagon"><option value="Coupe"><option value="Cabrio">
         </datalist>
-        <p class="soluk">* zorunlu alanlar. Boya/değişen bilgisini bilmiyorsan boş bırak; değerlemede "bilinmiyor" olarak ele alınır.</p>
-        <button type="submit">Aracı ekle</button>
+        <p class="soluk kucuk">* zorunlu alanlar. Boya/değişen bilgisini bilmiyorsan boş bırak; değerlemede "bilinmiyor" olarak ele alınır.</p>
+        <button type="submit">Aracı garajıma ekle</button>
     </form>
 </section>
 <?php sayfa_sonu();
-      

@@ -16,7 +16,7 @@ Terminal 2:
 chcp 65001
 ```
 
-Site: http://localhost/arac-degerleme/web/giris.php
+Site: http://localhost/dijital-garaj/web/giris.php
 API: http://127.0.0.1:8000/docs
 
 ## Proje
@@ -49,7 +49,7 @@ curl.exe -X POST http://127.0.0.1:8000/ilan-oku -H "Content-Type: application/js
 MySQL bu bilgisayarda 3308 portunda.
 
 ```
-C:\xampp\mysql\bin\mysql.exe -u root -P 3308 -h 127.0.0.1 --default-character-set=utf8mb4 arac_degerleme
+C:\xampp\mysql\bin\mysql.exe -u root -P 3308 -h 127.0.0.1 --default-character-set=utf8mb4 dijital_garaj
 ```
 
 Bağlandıktan sonra:

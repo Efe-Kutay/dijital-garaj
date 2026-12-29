@@ -109,108 +109,139 @@ $degerlemeler = $sorgu->fetchAll();
 $son_degerleme = $degerlemeler[0] ?? null;
 
 $eski = $_POST;
+$son_bakim = $bakimlar[0] ?? null;
+// Değer geçmişi grafiği için: eskiden yeniye sıralı, çubuk boyu en yüksek değere göre
+$gecmis = array_reverse($degerlemeler);
+$en_yuksek_deger = $gecmis ? max(array_column($gecmis, 'tahmini_fiyat')) : 1;
+
+/** Araç bilgisi kutucuğu: boşsa "-" yazar. */
+function bilgi_kutusu(string $etiket, $deger): string
+{
+    $deger = ($deger === null || $deger === '') ? '-' : $deger;
+    return '<div class="bilgi"><span>' . e($etiket) . '</span><strong>' . e($deger) . '</strong></div>';
+}
 
 sayfa_basi($arac['marka'] . ' ' . $arac['seri']);
 ?>
-<p><a href="araclar.php">&larr; Araçlarım</a></p>
+<a class="geri" href="araclar.php">&larr; Araçlarım</a>
 
-<section class="kart">
-    <h1><?= e($arac['marka'] . ' ' . $arac['seri']) ?> <span class="soluk"><?= e($arac['model']) ?></span></h1>
-    <p class="soluk">
-        <?= e($arac['plaka'] ?? 'Plakasız') ?> ·
-        <?= (int) $arac['yil'] ?> model ·
-        <?= number_format($arac['kilometre'], 0, ',', '.') ?> km
-        <?= $arac['vites_tipi'] ? ' · ' . e($arac['vites_tipi']) : '' ?>
-        <?= $arac['yakit_tipi'] ? ' · ' . e($arac['yakit_tipi']) : '' ?>
-        <?= $arac['renk'] ? ' · ' . e($arac['renk']) : '' ?>
-    </p>
-    <p class="soluk">
-        Boya/değişen:
-        <?php if ($arac['degisen_sayisi'] === null && $arac['boyali_sayisi'] === null): ?>
-            belirtilmemiş
-        <?php else: ?>
-            <?= (int) $arac['degisen_sayisi'] ?> değişen, <?= (int) $arac['boyali_sayisi'] ?> boyalı
-        <?php endif; ?>
-    </p>
-</section>
-
-<section class="kart">
-    <h2>Piyasa değeri</h2>
-    <?php if ($son_degerleme): ?>
-        <div class="fiyat"><?= tl($son_degerleme['tahmini_fiyat']) ?></div>
-        <p class="soluk">
-            Olası aralık: <?= tl($son_degerleme['alt_sinir']) ?> – <?= tl($son_degerleme['ust_sinir']) ?> ·
-            <?= date('d.m.Y H:i', strtotime($son_degerleme['olusturma_tarihi'])) ?>
-        </p>
-        <?php if ($son_degerleme['aciklama']): ?>
-            <div class="aciklama"><?= nl2br(e($son_degerleme['aciklama'])) ?></div>
-        <?php endif; ?>
-    <?php else: ?>
-        <p class="soluk">Bu araç henüz değerlenmedi.</p>
-    <?php endif; ?>
-
-    <form method="post" onsubmit="this.querySelector('button').disabled = true;
-                                  this.querySelector('button').textContent = 'Değerleniyor, lütfen bekleyin...';">
-        <?= csrf_alani() ?>
-        <input type="hidden" name="islem" value="degerle">
-        <div class="butonlar">
-            <button type="submit"><?= $son_degerleme ? 'Yeniden değerle' : 'Değerle' ?></button>
+<section class="kart arac-baslik">
+    <div class="arac-baslik-ust">
+        <span class="arac-rozet buyuk renk-<?= crc32($arac['marka']) % 6 ?>"><?= e(mb_strtoupper(mb_substr($arac['marka'], 0, 1))) ?></span>
+        <div>
+            <h1><?= e($arac['marka'] . ' ' . $arac['seri']) ?></h1>
+            <span class="soluk"><?= e($arac['model'] ?? '') ?></span>
         </div>
-    </form>
-    <p class="soluk">Fiyatı makine öğrenmesi modeli (Random Forest) hesaplar, açıklamayı yapay zeka yazar.
-        Tahminler Haziran 2025 ilan fiyatlarına dayanır. İşlem 10–20 saniye sürebilir.</p>
-
-    <?php if (count($degerlemeler) > 1): ?>
-        <h3>Değer geçmişi</h3>
-        <table>
-            <thead><tr><th>Tarih</th><th>Tahmini değer</th><th>Aralık</th></tr></thead>
-            <tbody>
-            <?php foreach ($degerlemeler as $d): ?>
-                <tr>
-                    <td><?= date('d.m.Y H:i', strtotime($d['olusturma_tarihi'])) ?></td>
-                    <td><?= tl($d['tahmini_fiyat']) ?></td>
-                    <td class="soluk"><?= tl($d['alt_sinir']) ?> – <?= tl($d['ust_sinir']) ?></td>
-                </tr>
-            <?php endforeach; ?>
-            </tbody>
-        </table>
-    <?php endif; ?>
+        <span class="plaka"><?= e($arac['plaka'] ?? 'Plakasız') ?></span>
+    </div>
+    <div class="bilgi-izgara">
+        <?= bilgi_kutusu('Model yılı', $arac['yil']) ?>
+        <?= bilgi_kutusu('Kilometre', number_format($arac['kilometre'], 0, ',', '.') . ' km') ?>
+        <?= bilgi_kutusu('Vites', $arac['vites_tipi']) ?>
+        <?= bilgi_kutusu('Yakıt', $arac['yakit_tipi']) ?>
+        <?= bilgi_kutusu('Kasa', $arac['kasa_tipi']) ?>
+        <?= bilgi_kutusu('Renk', $arac['renk']) ?>
+        <?= bilgi_kutusu('Motor', $arac['motor_hacmi'] ? $arac['motor_hacmi'] . ' cc' . ($arac['motor_gucu'] ? ' · ' . $arac['motor_gucu'] . ' HP' : '') : null) ?>
+        <?= bilgi_kutusu('Boya / değişen', ($arac['degisen_sayisi'] === null && $arac['boyali_sayisi'] === null)
+                ? 'Belirtilmemiş'
+                : (int) $arac['boyali_sayisi'] . ' boyalı, ' . (int) $arac['degisen_sayisi'] . ' değişen') ?>
+    </div>
 </section>
+
+<div class="iki-sutun">
+    <section class="kart deger-kart">
+        <h2>Piyasa değeri</h2>
+        <?php if ($son_degerleme): ?>
+            <div class="fiyat"><?= tl($son_degerleme['tahmini_fiyat']) ?></div>
+            <div class="aralik">
+                <span><?= tl($son_degerleme['alt_sinir']) ?></span>
+                <div class="aralik-cubuk"><div class="aralik-nokta"></div></div>
+                <span><?= tl($son_degerleme['ust_sinir']) ?></span>
+            </div>
+            <p class="soluk kucuk">Olası aralık · <?= date('d.m.Y H:i', strtotime($son_degerleme['olusturma_tarihi'])) ?></p>
+            <?php if ($son_degerleme['aciklama']): ?>
+                <div class="aciklama"><strong>Yapay zeka yorumu:</strong> <?= nl2br(e($son_degerleme['aciklama'])) ?></div>
+            <?php endif; ?>
+        <?php else: ?>
+            <div class="bos-durum kucuk-bos">
+                <p><strong>Bu araç henüz değerlenmedi.</strong></p>
+                <p class="soluk">Değerle'ye bas; model fiyatı hesaplasın, yapay zeka açıklasın.</p>
+            </div>
+        <?php endif; ?>
+
+        <form method="post" onsubmit="this.querySelector('button').disabled = true;
+                                      this.querySelector('button').textContent = 'Değerleniyor, lütfen bekleyin...';">
+            <?= csrf_alani() ?>
+            <input type="hidden" name="islem" value="degerle">
+            <div class="butonlar">
+                <button type="submit"><?= $son_degerleme ? 'Yeniden değerle' : 'Değerle' ?></button>
+            </div>
+        </form>
+        <p class="alt-not kucuk">Fiyatı makine öğrenmesi modeli (Random Forest) hesaplar, açıklamayı yapay zeka yazar.
+            Tahminler Haziran 2025 ilan fiyatlarına dayanır. İşlem 10–20 saniye sürebilir.</p>
+
+        <?php if (count($degerlemeler) > 1): ?>
+            <h3>Değer geçmişi</h3>
+            <div class="gecmis-grafik">
+                <?php foreach ($gecmis as $d): ?>
+                    <div class="gecmis-sutun" title="<?= e(tl($d['tahmini_fiyat'])) ?>">
+                        <span class="gecmis-deger"><?= number_format($d['tahmini_fiyat'] / 1000, 0, ',', '.') ?>B</span>
+                        <div class="gecmis-cubuk" style="height: <?= max(8, round(100 * $d['tahmini_fiyat'] / $en_yuksek_deger)) ?>%"></div>
+                        <span class="gecmis-tarih"><?= date('d.m', strtotime($d['olusturma_tarihi'])) ?></span>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+            <p class="alt-not kucuk">B = bin TL. Kilometre arttıkça (bakım kayıtlarıyla güncellenir) değer düşer.</p>
+        <?php endif; ?>
+    </section>
+
+    <section class="kart">
+        <h2>Bakım özeti</h2>
+        <div class="ozet-izgara dikey">
+            <div class="ozet"><span>Bakım kaydı</span><strong><?= count($bakimlar) ?></strong></div>
+            <div class="ozet"><span>Toplam harcama</span><strong><?= tl($toplam_harcama) ?></strong></div>
+            <div class="ozet"><span>Son bakım</span>
+                <strong><?= $son_bakim ? date('d.m.Y', strtotime($son_bakim['tarih'])) : '-' ?></strong>
+                <?php if ($son_bakim): ?>
+                    <span class="soluk kucuk"><?= e($son_bakim['islem_turu']) ?> · <?= number_format($son_bakim['kilometre'], 0, ',', '.') ?> km</span>
+                <?php endif; ?>
+            </div>
+        </div>
+    </section>
+</div>
 
 <section class="kart">
     <h2>Bakım geçmişi</h2>
     <?php if (!$bakimlar): ?>
-        <p class="soluk">Henüz bakım kaydı yok.</p>
+        <p class="soluk">Henüz bakım kaydı yok. İlk kaydı aşağıdan ekleyebilirsin.</p>
     <?php else: ?>
-        <p class="soluk"><?= count($bakimlar) ?> kayıt · toplam harcama <?= tl($toplam_harcama) ?></p>
-        <table>
-            <thead>
-                <tr><th>Tarih</th><th>Km</th><th>İşlem</th><th>Açıklama</th><th>Servis</th><th>Tutar</th><th></th></tr>
-            </thead>
-            <tbody>
+        <ul class="zaman-cizelgesi">
             <?php foreach ($bakimlar as $b): ?>
-                <tr>
-                    <td><?= date('d.m.Y', strtotime($b['tarih'])) ?></td>
-                    <td><?= number_format($b['kilometre'], 0, ',', '.') ?></td>
-                    <td><?= e($b['islem_turu']) ?></td>
-                    <td><?= e($b['aciklama'] ?? '') ?></td>
-                    <td><?= e($b['servis'] ?? '') ?></td>
-                    <td><?= $b['tutar'] !== null ? tl($b['tutar']) : '' ?></td>
-                    <td>
-                        <form method="post" onsubmit="return confirm('Bu bakım kaydı silinsin mi?')">
-                            <?= csrf_alani() ?>
-                            <input type="hidden" name="islem" value="bakim_sil">
-                            <input type="hidden" name="bakim_id" value="<?= (int) $b['id'] ?>">
-                            <button type="submit" class="buton ikincil">Sil</button>
-                        </form>
-                    </td>
-                </tr>
+                <li>
+                    <div class="zaman-nokta"></div>
+                    <div class="zaman-icerik">
+                        <div class="zaman-ust">
+                            <strong><?= e($b['islem_turu']) ?></strong>
+                            <?php if ($b['tutar'] !== null): ?><span class="zaman-tutar"><?= tl($b['tutar']) ?></span><?php endif; ?>
+                        </div>
+                        <div class="soluk kucuk">
+                            <?= date('d.m.Y', strtotime($b['tarih'])) ?> · <?= number_format($b['kilometre'], 0, ',', '.') ?> km
+                            <?= $b['servis'] ? ' · ' . e($b['servis']) : '' ?>
+                        </div>
+                        <?php if ($b['aciklama']): ?><p><?= e($b['aciklama']) ?></p><?php endif; ?>
+                    </div>
+                    <form method="post" onsubmit="return confirm('Bu bakım kaydı silinsin mi?')">
+                        <?= csrf_alani() ?>
+                        <input type="hidden" name="islem" value="bakim_sil">
+                        <input type="hidden" name="bakim_id" value="<?= (int) $b['id'] ?>">
+                        <button type="submit" class="buton sil kucuk-buton" title="Kaydı sil">Sil</button>
+                    </form>
+                </li>
             <?php endforeach; ?>
-            </tbody>
-        </table>
+        </ul>
     <?php endif; ?>
 
-    <h3>Bakım kaydı ekle</h3>
+    <h3 class="form-bolum">Bakım kaydı ekle</h3>
     <?php foreach ($hatalar as $hata): ?>
         <div class="mesaj hata"><?= e($hata) ?></div>
     <?php endforeach; ?>

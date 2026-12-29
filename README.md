@@ -1,8 +1,10 @@
-# Yapay Zeka Destekli Araç Değerleme ve Bakım Takip Platformu
+# Dijital Garaj
+
+**Yapay Zeka Destekli Araç Fiyat Tahmini, Bütçe Önerisi ve Bakım Takip Platformu**
 
 İkinci el araçlar için web tabanlı bir "dijital garaj". Kullanıcılar araçlarını kaydeder, bakım geçmişlerini tutar ve araçlarının güncel piyasa değerini yapay zeka ile öğrenir. Bir ikinci el ilanının metnini yapıştırarak ilandaki aracın da değerini tahmin ettirebilirler.
 
-Bitirme projesi · Bilgisayar Mühendisliği · 2026-2027 Güz · Efe Kutay Eryılmaz
+Bilgisayar Mühendisliğinde Uygulamalar 1 · 2026-2027 Güz · Efe Kutay Eryılmaz
 
 ## Özellikler
 
@@ -11,6 +13,9 @@ Bitirme projesi · Bilgisayar Mühendisliği · 2026-2027 Güz · Efe Kutay Ery�
 - **Bakım takibi:** Periyodik bakım, yağ değişimi, kaporta koruma gibi kayıtlar ve toplam harcama. Bakımda girilen km, aracın km'sini günceller.
 - **Fiyat değerlemesi:** Random Forest modeli fiyatı tahmin eder. Her değerleme saklanır ve değer geçmişi görüntülenebilir.
 - **Yapay zeka açıklaması:** Yerel bir LLM (Ollama, qwen2.5:7b) tahmini sade bir Türkçeyle açıklar.
+- **Bütçeme uygun araçlar:** Kullanıcı bütçesini ve tercihlerini (vites, yakıt, kasa, yaş, km) seçer ya da hazır bir profile ("İlk aracım / Şehir içi", "Aile aracı", "Ekonomik yakıt", "Az kullanılmış") tıklar. Python, 50 bin ilan arasından bütçeye uyanları marka ve seri bazında sayar; en çok ilanı olan, yani piyasada en çok tercih edilen modelleri ortanca fiyat, yıl ve kilometreleriyle listeler. Her kartta bütçeye uyan örnek gerçek ilanlar görünür (`api/oneri.py`, `POST /oneri`).
+- **Yapay zeka satın alma tavsiyesi:** Python listeden en mantıklı 3 aracı puanlar (%40 tercih edilme, %35 yenilik, %25 düşük km). LLM bu araçların neden mantıklı olduğunu kısa cümlelerle yazar; sayı yazması yasaktır, Çinceye kayarsa ya da Ollama kapalıysa hazır şablon kullanılır (`POST /tavsiye`).
+- **Araç karşılaştırma:** Önerilerden 2-3 araç seçilip fiyat, yıl, km ve tercih payı yan yana karşılaştırılır; her satırdaki en iyi değer vurgulanır.
 - **İlandan değerleme:** LLM serbest ilan metninden araç bilgilerini çıkarır, model fiyatı tahmin eder, araç tek tıkla garaja eklenir.
 
 ## Mimari
@@ -40,10 +45,11 @@ Tarayıcı ──> PHP (XAMPP / Apache) ──SQL──> MySQL
 ## Klasör yapısı
 
 ```
-arac-degerleme/
+dijital-garaj/
 ├── api/
-│   ├── main.py            # FastAPI: /tahmin, /ilan-oku, /aciklama
-│   └── llm.py             # Ollama ile ilan okuma ve açıklama
+│   ├── main.py            # FastAPI: /tahmin, /ilan-oku, /aciklama, /oneri, /tavsiye
+│   ├── llm.py             # Ollama ile ilan okuma, açıklama ve tavsiye
+│   └── oneri.py           # Bütçe önerisi, örnek ilanlar, uygunluk puanı (pandas)
 ├── db/
 │   └── schema.sql         # Veritabanı şeması (4 tablo)
 ├── ml/
@@ -56,6 +62,7 @@ arac-degerleme/
 │   ├── index.php, kayit.php, giris.php, cikis.php
 │   ├── araclar.php        # Araç listesi ve ekleme
 │   ├── arac.php           # Araç detayı, değerleme, bakım kayıtları
+│   ├── butce.php          # Bütçeme uygun araçlar
 │   └── ilan.php           # İlandan değerleme
 └── requirements.txt
 ```
@@ -67,8 +74,8 @@ Gerekenler: Python 3.11 veya üstü, XAMPP (PHP 8.2 ve MySQL), [Ollama](https://
 ### 1. Projeyi indir ve Python ortamını kur
 
 ```powershell
-git clone https://github.com/Efe-Kutay/arac-degerleme.git
-cd arac-degerleme
+git clone https://github.com/Efe-Kutay/dijital-garaj.git
+cd dijital-garaj
 python -m venv venv
 .\venv\Scripts\Activate.ps1
 pip install -r requirements.txt
@@ -116,10 +123,10 @@ MySQL'in portu 3306 değilse `web/inc/db.php` dosyasındaki `$DB_PORT` satırın
 Projeyi XAMPP'in `htdocs` klasörüne kopyala ya da bir bağlantı (junction) oluştur:
 
 ```powershell
-New-Item -ItemType Junction -Path "C:\xampp\htdocs\arac-degerleme" -Target "$PWD"
+New-Item -ItemType Junction -Path "C:\xampp\htdocs\dijital-garaj" -Target "$PWD"
 ```
 
-Tarayıcıda aç: http://localhost/arac-degerleme/web/kayit.php
+Tarayıcıda aç: http://localhost/dijital-garaj/web/kayit.php
 
 ## Model sonuçları
 

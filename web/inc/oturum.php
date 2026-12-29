@@ -58,6 +58,12 @@ function csrf_kontrol(): void
     }
 }
 
+/** Menüde, açık olan sayfanın bağlantısını vurgular. */
+function aktif(string $dosya): string
+{
+    return basename($_SERVER['PHP_SELF']) === $dosya ? ' class="aktif"' : '';
+}
+
 /** Her sayfanın üst kısmı: başlık, menü ve mesajlar. */
 function sayfa_basi(string $baslik): void
 {
@@ -73,18 +79,24 @@ function sayfa_basi(string $baslik): void
 </head>
 <body>
 <header class="ust">
-    <a class="logo" href="index.php">Dijital Garaj</a>
-    <nav>
-        <?php if ($kullanici): ?>
-            <a href="araclar.php">Araçlarım</a>
-            <a href="ilan.php">İlandan Değerle</a>
-            <span class="kullanici"><?= e($kullanici['ad_soyad']) ?></span>
-            <a href="cikis.php">Çıkış</a>
-        <?php else: ?>
-            <a href="giris.php">Giriş</a>
-            <a href="kayit.php">Kayıt ol</a>
-        <?php endif; ?>
-    </nav>
+    <div class="ust-ic">
+        <a class="logo" href="index.php">
+            <span class="logo-simge">DG</span>
+            <span>Dijital <strong>Garaj</strong></span>
+        </a>
+        <nav>
+            <?php if ($kullanici): ?>
+                <a href="araclar.php"<?= aktif('araclar.php') ?>>Araçlarım</a>
+                <a href="butce.php"<?= aktif('butce.php') ?>>Bütçeme Uygun</a>
+                <a href="ilan.php"<?= aktif('ilan.php') ?>>İlandan Değerle</a>
+                <span class="kullanici"><?= e($kullanici['ad_soyad']) ?></span>
+                <a class="cikis" href="cikis.php">Çıkış</a>
+            <?php else: ?>
+                <a href="giris.php"<?= aktif('giris.php') ?>>Giriş</a>
+                <a class="kayit" href="kayit.php">Kayıt ol</a>
+            <?php endif; ?>
+        </nav>
+    </div>
 </header>
 <main>
     <?php foreach (mesajlari_al() as [$tur, $metin]): ?>
@@ -98,7 +110,10 @@ function sayfa_sonu(): void
 {
     ?>
 </main>
-<footer>Yapay Zeka Destekli Araç Değerleme ve Bakım Takip Platformu · Efe Kutay Eryılmaz</footer>
+<footer>
+    <strong>Dijital Garaj</strong> · Yapay zeka destekli araç fiyat tahmini, bütçe önerisi ve bakım takibi<br>
+    Efe Kutay Eryılmaz · Bilgisayar Mühendisliğinde Uygulamalar 1
+</footer>
 </body>
 </html>
 <?php

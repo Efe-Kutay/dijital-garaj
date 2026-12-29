@@ -1,9 +1,9 @@
--- Yapay Zeka Destekli Araç Değerleme ve Bakım Takip Platformu
+-- Dijital Garaj: Yapay Zeka Destekli Araç Fiyat Tahmini, Bütçe Önerisi ve Bakım Takip Platformu
 -- Veritabanı şeması (MySQL / MariaDB, XAMPP)
 
-CREATE DATABASE IF NOT EXISTS arac_degerleme
+CREATE DATABASE IF NOT EXISTS dijital_garaj
   CHARACTER SET utf8mb4 COLLATE utf8mb4_turkish_ci;
-USE arac_degerleme;
+USE dijital_garaj;
 
 -- Platformu kullanan kişiler. Şifre düz metin olarak değil, hash olarak saklanır.
 CREATE TABLE IF NOT EXISTS kullanicilar (
